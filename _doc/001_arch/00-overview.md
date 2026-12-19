@@ -14,6 +14,7 @@
 
 - 所有业务 bean（9 个 ServiceImpl、10 个 Controller、Advice、Config）通过 `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports` 以 FQCN 显式注册，**刻意不用 `@ComponentScan`**（避免宿主双注册）。
 - 数据源：`CrmModuleDataSource extends ModuleDataSourceTemplate`，`buildDataSource(env, "crm")` 读 `z.base.db.crm.*`（回落 `z.base.db.default.*`）；`@MapperScan(basePackages="com.zifang.z.crm.core.domain.mapper", sqlSessionFactoryRef="sqlSessionFactoryCrm")`。
+- 事务：`CrmModuleDataSource` 同时注册 `transactionManagerCrm`（`buildTransactionManager(dataSourceCrm)`）；多写方法（线索转化、回款新增/确认、客户/商机级联清理）标注 `@Transactional(transactionManager = "transactionManagerCrm", rollbackFor = Exception.class)`。
 - `z-crm-admin` 的 `application.yml` 排除 `DataSourceAutoConfiguration`、`DataSourceTransactionManagerAutoConfiguration`、`DruidDataSourceAutoConfigure`、`MybatisPlusAutoConfiguration` 四项自动装配。
 - 写路径不依赖数据库默认值：`createTime/updateTime` 在 Service 层手工赋值；ID 由 `@TableId(type=IdType.AUTO)` 回填。
 

@@ -43,6 +43,10 @@
             <artifactId>z-util-core</artifactId>
         </dependency>
         <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-tx</artifactId>
+        </dependency>
+        <dependency>
             <groupId>io.github.yuku123</groupId>
             <artifactId>z-meta-api</artifactId>
             <version>${z-meta.version}</version>

@@ -8,6 +8,7 @@ import com.zifang.z.crm.core.domain.mapper.CrmContractMapper;
 import com.zifang.z.crm.core.domain.mapper.CrmPaymentMapper;
 import com.zifang.z.crm.core.service.CrmPaymentService;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import jakarta.annotation.Resource;
@@ -59,6 +60,7 @@ public class CrmPaymentServiceImpl implements CrmPaymentService {
     }
 
     @Override
+    @Transactional(transactionManager = "transactionManagerCrm", rollbackFor = Exception.class)
     public CrmPaymentDO create(CrmPaymentDO payment) {
         if (payment == null) {
             throw new CrmBusinessException("回款内容不能为空");
@@ -138,6 +140,7 @@ public class CrmPaymentServiceImpl implements CrmPaymentService {
     }
 
     @Override
+    @Transactional(transactionManager = "transactionManagerCrm", rollbackFor = Exception.class)
     public CrmPaymentDO confirm(Long id) {
         CrmPaymentDO payment = getById(id);
         if (CrmPaymentDO.STATUS_RECEIVED.equals(payment.getStatus())) {

@@ -10,6 +10,7 @@ import com.zifang.z.crm.core.domain.mapper.CrmCustomerMapper;
 import com.zifang.z.crm.core.domain.mapper.CrmLeadMapper;
 import com.zifang.z.crm.core.service.CrmLeadService;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import jakarta.annotation.Resource;
@@ -126,6 +127,7 @@ public class CrmLeadServiceImpl implements CrmLeadService {
     }
 
     @Override
+    @Transactional(transactionManager = "transactionManagerCrm", rollbackFor = Exception.class)
     public Map<String, Object> convert(Long id, CrmContactDO contact) {
         CrmLeadDO lead = getById(id);
         if (CrmLeadDO.STATUS_CONVERTED.equals(lead.getStatus())) {

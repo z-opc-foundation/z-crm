@@ -22,6 +22,7 @@ import com.zifang.z.crm.core.domain.mapper.CrmTaskMapper;
 import com.zifang.z.crm.core.domain.mapper.CrmTicketMapper;
 import com.zifang.z.crm.core.service.CrmCustomerService;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import jakarta.annotation.Resource;
@@ -133,6 +134,7 @@ public class CrmCustomerServiceImpl implements CrmCustomerService {
     }
 
     @Override
+    @Transactional(transactionManager = "transactionManagerCrm", rollbackFor = Exception.class)
     public boolean delete(Long id) {
         getById(id);
         Long contacts = contactMapper.selectCount(new QueryWrapper<CrmContactDO>().eq("customer_id", id));

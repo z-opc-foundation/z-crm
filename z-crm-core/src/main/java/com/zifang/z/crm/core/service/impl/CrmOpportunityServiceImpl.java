@@ -10,6 +10,7 @@ import com.zifang.z.crm.core.domain.mapper.CrmFollowRecordMapper;
 import com.zifang.z.crm.core.domain.mapper.CrmOpportunityMapper;
 import com.zifang.z.crm.core.service.CrmOpportunityService;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import jakarta.annotation.Resource;
@@ -124,6 +125,7 @@ public class CrmOpportunityServiceImpl implements CrmOpportunityService {
     }
 
     @Override
+    @Transactional(transactionManager = "transactionManagerCrm", rollbackFor = Exception.class)
     public boolean delete(Long id) {
         getById(id);
         followRecordMapper.delete(new QueryWrapper<CrmFollowRecordDO>()

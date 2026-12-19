@@ -1,20 +1,15 @@
 package com.zifang.z.crm.test;
 
-import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zifang.z.crm.admin.ZCrmAdminApplication;
-import org.h2.jdbcx.JdbcDataSource;
+import com.zifang.z.crm.core.domain.entity.CrmContactDO;
+import com.zifang.z.crm.core.service.CrmLeadService;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.web.context.WebServerApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
-
-import javax.sql.DataSource;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -47,25 +42,6 @@ class CrmIsolatedWriteChainTest {
             .connectTimeout(Duration.ofSeconds(5)).build();
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
-    @Configuration
-    @MapperScan(basePackages = "com.zifang.z.crm.core.domain.mapper", sqlSessionFactoryRef = "sqlSessionFactoryCrm")
-    static class H2CrmDataSourceConfig {
-        @Bean(name = "dataSourceCrm")
-        public DataSource dataSourceCrm() {
-            JdbcDataSource ds = new JdbcDataSource();
-            ds.setURL(H2_URL);
-            ds.setUser("sa");
-            return ds;
-        }
-
-        @Bean(name = "sqlSessionFactoryCrm")
-        public MybatisSqlSessionFactoryBean sqlSessionFactoryCrm(DataSource dataSourceCrm) throws Exception {
-            MybatisSqlSessionFactoryBean factory = new MybatisSqlSessionFactoryBean();
-            factory.setDataSource(dataSourceCrm);
-            return factory;
-        }
-    }
-
     @BeforeAll
     static void start() throws Exception {
         String ddl = Files.readString(Path.of("src/test/resources/h2-schema.sql"), StandardCharsets.UTF_8);
@@ -77,12 +53,19 @@ class CrmIsolatedWriteChainTest {
                 }
             }
         }
-        SpringApplication app = new SpringApplication(ZCrmAdminApplication.class, H2CrmDataSourceConfig.class);
+        // 走 z-boot-datasource-starter 的 jdbc-url 直配分支（H2 不再需要手写 DataSource / 排除 CrmModuleDataSource）
+        SpringApplication app = new SpringApplication(ZCrmAdminApplication.class);
         context = app.run(
                 "--server.port=0",
                 "--spring.main.banner-mode=off",
                 "--z.ext.console.enabled=false",
-                "--spring.autoconfigure.exclude=com.zifang.z.crm.web.config.CrmModuleDataSource");
+                "--z.base.db.crm.jdbc-url=" + H2_URL,
+                "--z.base.db.crm.driver-class-name=org.h2.Driver",
+                "--z.base.db.crm.username=sa",
+                "--z.base.db.crm.password=",
+                "--z.base.db.crm.initial-size=1",
+                "--z.base.db.crm.min-idle=1",
+                "--z.base.db.crm.max-active=5");
         port = ((WebServerApplicationContext) context).getWebServer().getPort();
     }
 
@@ -306,5 +289,39 @@ class CrmIsolatedWriteChainTest {
             assertTrue(rs.next());
             assertEquals(0, rs.getInt(1));
         }
+    }
+
+    @Test
+    void lead_convert_rolls_back_when_contact_insert_fails() throws Exception {
+        Map<String, Object> lead = data(json(request("POST", "/api/crm/lead/add",
+                "{\"name\":\"回滚线索\",\"company\":\"回滚公司\"}")));
+        long leadId = asLong(lead.get("id"));
+        try (Connection c = DriverManager.getConnection(H2_URL, "sa", "");
+             Statement st = c.createStatement();
+             ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM z_crm_customer")) {
+            rs.next();
+            long customersBefore = rs.getLong(1);
+            CrmLeadService leadService = context.getBean(CrmLeadService.class);
+            CrmContactDO badContact = new CrmContactDO();
+            badContact.setName("超长联系人姓名".repeat(20)); // > VARCHAR(64) 触发联系人写库失败
+            boolean threw = false;
+            try {
+                leadService.convert(leadId, badContact);
+            } catch (Exception expected) {
+                threw = true;
+            }
+            assertTrue(threw, "联系人超长应抛出数据库异常");
+            try (Statement st2 = c.createStatement();
+                 ResultSet rs2 = st2.executeQuery("SELECT COUNT(*) FROM z_crm_customer")) {
+                rs2.next();
+                assertEquals(customersBefore, rs2.getLong(1), "客户写入必须随事务回滚");
+            }
+            try (Statement st3 = c.createStatement();
+                 ResultSet rs3 = st3.executeQuery("SELECT status FROM z_crm_lead WHERE id=" + leadId)) {
+                assertTrue(rs3.next());
+                assertEquals("NEW", rs3.getString(1), "线索状态不得被改成 CONVERTED");
+            }
+        }
+        assertEquals(Boolean.TRUE, json(request("POST", "/api/crm/lead/delete?id=" + leadId, null)).get("success"));
     }
 }
