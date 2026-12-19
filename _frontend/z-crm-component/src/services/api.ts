@@ -115,3 +115,136 @@ export const dashboardApi = {
 };
 
 export default request;
+
+// ===================== 扩展板块：线索 / 合同 / 回款 / 任务 / 工单 =====================
+
+export interface CrmLead {
+    id?: number;
+    name: string;
+    company?: string;
+    phone?: string;
+    email?: string;
+    source?: string;
+    status?: string;
+    owner?: string;
+    convertedCustomerId?: number;
+    remark?: string;
+}
+
+export interface CrmContract {
+    id?: number;
+    contractNo?: string;
+    title: string;
+    customerId: number;
+    opportunityId?: number;
+    amount?: number;
+    signDate?: string;
+    startDate?: string;
+    endDate?: string;
+    status?: string;
+    owner?: string;
+    remark?: string;
+}
+
+export interface CrmPayment {
+    id?: number;
+    paymentNo?: string;
+    contractId: number;
+    customerId?: number;
+    amount: number;
+    paymentDate?: string;
+    method?: string;
+    status?: string;
+    invoiceNo?: string;
+    owner?: string;
+    remark?: string;
+}
+
+export interface CrmTask {
+    id?: number;
+    title: string;
+    taskType?: string;
+    relatedType?: string;
+    relatedId?: number;
+    dueTime?: string;
+    owner?: string;
+    status?: string;
+    completedTime?: string;
+    remark?: string;
+}
+
+export interface CrmTicket {
+    id?: number;
+    ticketNo?: string;
+    customerId: number;
+    title: string;
+    content?: string;
+    priority?: string;
+    status?: string;
+    assignee?: string;
+    resolution?: string;
+    closedTime?: string;
+}
+
+export const leadApi = {
+    list: (params?: { keyword?: string; status?: string; source?: string; owner?: string }) =>
+        request.get('/crm/lead/list', { params }),
+    get: (id: number) => request.get('/crm/lead/get', { params: { id } }),
+    add: (data: CrmLead) => request.post('/crm/lead/add', data),
+    update: (id: number, data: Partial<CrmLead>) =>
+        request.post('/crm/lead/update', data, { params: { id } }),
+    remove: (id: number) => request.post('/crm/lead/delete', null, { params: { id } }),
+    convert: (id: number, contact?: Record<string, any>) =>
+        request.post('/crm/lead/convert', contact || null, { params: { id } }),
+};
+
+export const contractApi = {
+    list: (params?: { keyword?: string; customerId?: number; status?: string }) =>
+        request.get('/crm/contract/list', { params }),
+    get: (id: number) => request.get('/crm/contract/get', { params: { id } }),
+    add: (data: CrmContract) => request.post('/crm/contract/add', data),
+    update: (id: number, data: Partial<CrmContract>) =>
+        request.post('/crm/contract/update', data, { params: { id } }),
+    remove: (id: number) => request.post('/crm/contract/delete', null, { params: { id } }),
+    changeStatus: (id: number, status: string) =>
+        request.post('/crm/contract/change-status', null, { params: { id, status } }),
+    paymentSummary: (contractId: number) =>
+        request.get('/crm/contract/payment-summary', { params: { contractId } }),
+};
+
+export const paymentApi = {
+    list: (params?: { contractId?: number; customerId?: number; status?: string }) =>
+        request.get('/crm/payment/list', { params }),
+    get: (id: number) => request.get('/crm/payment/get', { params: { id } }),
+    add: (data: CrmPayment) => request.post('/crm/payment/add', data),
+    update: (id: number, data: Partial<CrmPayment>) =>
+        request.post('/crm/payment/update', data, { params: { id } }),
+    remove: (id: number) => request.post('/crm/payment/delete', null, { params: { id } }),
+    confirm: (id: number) => request.post('/crm/payment/confirm', null, { params: { id } }),
+    contractSummary: (contractId: number) =>
+        request.get('/crm/payment/contract-summary', { params: { contractId } }),
+};
+
+export const taskApi = {
+    list: (params?: { status?: string; owner?: string; relatedType?: string; relatedId?: number }) =>
+        request.get('/crm/task/list', { params }),
+    get: (id: number) => request.get('/crm/task/get', { params: { id } }),
+    add: (data: CrmTask) => request.post('/crm/task/add', data),
+    update: (id: number, data: Partial<CrmTask>) =>
+        request.post('/crm/task/update', data, { params: { id } }),
+    remove: (id: number) => request.post('/crm/task/delete', null, { params: { id } }),
+    complete: (id: number) => request.post('/crm/task/complete', null, { params: { id } }),
+};
+
+export const ticketApi = {
+    list: (params?: { keyword?: string; customerId?: number; status?: string; priority?: string }) =>
+        request.get('/crm/ticket/list', { params }),
+    get: (id: number) => request.get('/crm/ticket/get', { params: { id } }),
+    add: (data: CrmTicket) => request.post('/crm/ticket/add', data),
+    update: (id: number, data: Partial<CrmTicket>) =>
+        request.post('/crm/ticket/update', data, { params: { id } }),
+    remove: (id: number) => request.post('/crm/ticket/delete', null, { params: { id } }),
+    resolve: (id: number, resolution: string) =>
+        request.post('/crm/ticket/resolve', null, { params: { id, resolution } }),
+    close: (id: number) => request.post('/crm/ticket/close', null, { params: { id } }),
+};

@@ -7,6 +7,11 @@ import {
     DollarOutlined,
     PlusOutlined,
     ReloadOutlined,
+    UserAddOutlined,
+    FileDoneOutlined,
+    AccountBookOutlined,
+    CheckSquareOutlined,
+    CustomerServiceOutlined,
 } from '@ant-design/icons';
 import { EmptyState } from '@yuku123/z-frontend-common/ui';
 import { useNavigate } from 'react-router-dom';
@@ -112,6 +117,46 @@ const Dashboard: React.FC = () => {
                         <Statistic title="赢单金额" value={num(stats.wonAmount)}
                                    precision={2}
                                    prefix={<DollarOutlined />} />
+                    </Card>
+                </Col>
+            </Row>
+
+            <Row gutter={16} style={{ marginBottom: 16 }}>
+                <Col span={4}>
+                    <Card>
+                        <Statistic title="线索 / 已转化" value={num(stats.totalLeads)}
+                                   suffix={`/ ${num(stats.convertedLeads)}`}
+                                   prefix={<UserAddOutlined />} />
+                    </Card>
+                </Col>
+                <Col span={5}>
+                    <Card>
+                        <Statistic title="合同总额 / 执行中" value={num(stats.contractAmount)}
+                                   precision={2}
+                                   suffix={`/ ${num(stats.activeContractAmount)}`}
+                                   prefix={<FileDoneOutlined />} />
+                    </Card>
+                </Col>
+                <Col span={5}>
+                    <Card>
+                        <Statistic title="已回款 / 待回款" value={num(stats.receivedPaymentAmount)}
+                                   precision={2}
+                                   suffix={`/ ${num(stats.pendingPaymentAmount)}`}
+                                   prefix={<AccountBookOutlined />} />
+                    </Card>
+                </Col>
+                <Col span={5}>
+                    <Card>
+                        <Statistic title="任务 / 待办" value={num(stats.totalTasks)}
+                                   suffix={`/ ${num(stats.pendingTasks)}`}
+                                   prefix={<CheckSquareOutlined />} />
+                    </Card>
+                </Col>
+                <Col span={5}>
+                    <Card>
+                        <Statistic title="工单 / 未关闭" value={num(stats.totalTickets)}
+                                   suffix={`/ ${num(stats.openTickets)}`}
+                                   prefix={<CustomerServiceOutlined />} />
                     </Card>
                 </Col>
             </Row>

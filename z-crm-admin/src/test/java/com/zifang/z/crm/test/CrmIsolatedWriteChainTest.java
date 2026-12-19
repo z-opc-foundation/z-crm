@@ -124,6 +124,112 @@ class CrmIsolatedWriteChainTest {
     }
 
     @Test
+    void lead_convert_contract_payment_task_ticket_chain_through_http() throws Exception {
+        // 1) 新建线索 -> 转客户 + 联系人
+        Map<String, Object> lead = data(json(request("POST", "/api/crm/lead/add",
+                "{\"name\":\"王先生\",\"company\":\"线索公司A\",\"phone\":\"13700000001\","
+                        + "\"email\":\"w@example.com\",\"source\":\"WEBSITE\",\"owner\":\"alice\"}")));
+        long leadId = asLong(lead.get("id"));
+        assertEquals("NEW", lead.get("status"));
+        Map<String, Object> converted = data(json(request("POST", "/api/crm/lead/convert?id=" + leadId,
+                "{\"name\":\"王先生\",\"title\":\"采购经理\"}")));
+        Map<String, Object> convertedLead = (Map<String, Object>) converted.get("lead");
+        Map<String, Object> convertedCustomer = (Map<String, Object>) converted.get("customer");
+        Map<String, Object> convertedContact = (Map<String, Object>) converted.get("contact");
+        assertEquals("CONVERTED", convertedLead.get("status"));
+        long customerId = asLong(convertedCustomer.get("id"));
+        long contactId = asLong(convertedContact.get("id"));
+        assertEquals(1, asLong(convertedContact.get("isPrimary")));
+        // 重复转化应被拒；已转化线索不可删除
+        assertEquals(Boolean.FALSE, json(request("POST", "/api/crm/lead/convert?id=" + leadId, null)).get("success"));
+        assertEquals(Boolean.FALSE, json(request("POST", "/api/crm/lead/delete?id=" + leadId, null)).get("success"));
+        // 可另建一条线索直接删除
+        Map<String, Object> lead2 = data(json(request("POST", "/api/crm/lead/add", "{\"name\":\"无效线索\"}")));
+        assertEquals(Boolean.TRUE, json(request("POST", "/api/crm/lead/delete?id=" + asLong(lead2.get("id")), null)).get("success"));
+
+        // 2) 合同：新建（DRAFT + 自动编号）-> 修改 -> 状态流转 DRAFT -> ACTIVE
+        Map<String, Object> contract = data(json(request("POST", "/api/crm/contract/add",
+                "{\"title\":\"年度服务合同\",\"customerId\":" + customerId + ",\"amount\":10000.00,"
+                        + "\"owner\":\"alice\"}")));
+        long contractId = asLong(contract.get("id"));
+        assertEquals("DRAFT", contract.get("status"));
+        assertNotNull(contract.get("contractNo"));
+        assertEquals(Boolean.FALSE, json(request("POST", "/api/crm/contract/change-status?id=" + contractId + "&status=COMPLETED", null)).get("success"));
+        Map<String, Object> active = data(json(request("POST", "/api/crm/contract/change-status?id=" + contractId + "&status=ACTIVE", null)));
+        assertEquals("ACTIVE", active.get("status"));
+
+        // 3) 回款：新增 4000 PENDING -> 确认收款 RECEIVED（合同 ACTIVE）
+        Map<String, Object> payment = data(json(request("POST", "/api/crm/payment/add",
+                "{\"contractId\":" + contractId + ",\"amount\":4000.00,\"method\":\"BANK\"}")));
+        long paymentId = asLong(payment.get("id"));
+        assertEquals("PENDING", payment.get("status"));
+        assertNotNull(payment.get("paymentNo"));
+        Map<String, Object> confirmed = data(json(request("POST", "/api/crm/payment/confirm?id=" + paymentId, null)));
+        assertEquals("RECEIVED", confirmed.get("status"));
+        assertNotNull(confirmed.get("paymentDate"));
+        // 重复确认应被拒
+        assertEquals(Boolean.FALSE, json(request("POST", "/api/crm/payment/confirm?id=" + paymentId, null)).get("success"));
+        Map<String, Object> summary = data(json(request("GET", "/api/crm/payment/contract-summary?contractId=" + contractId, null)));
+        assertEquals(0, new java.math.BigDecimal("4000.00").compareTo(new java.math.BigDecimal(String.valueOf(summary.get("receivedAmount")))));
+        assertEquals(0, new java.math.BigDecimal("6000.00").compareTo(new java.math.BigDecimal(String.valueOf(summary.get("unpaidAmount")))));
+        // 有回款的合同不可删除；回款明细可查
+        assertEquals(Boolean.FALSE, json(request("POST", "/api/crm/contract/delete?id=" + contractId, null)).get("success"));
+        List<?> paymentRows = data(json(request("GET", "/api/crm/contract/payment-summary?contractId=" + contractId, null)));
+        assertEquals(1, paymentRows.size());
+        List<?> receivedPayments = data(json(request("GET", "/api/crm/payment/list?contractId=" + contractId + "&status=RECEIVED", null)));
+        assertEquals(1, receivedPayments.size());
+
+        // 4) 任务：新建 PENDING -> 完成 DONE + completedTime
+        Map<String, Object> task = data(json(request("POST", "/api/crm/task/add",
+                "{\"title\":\"回访客户\",\"taskType\":\"CALL\",\"relatedType\":\"CONTRACT\","
+                        + "\"relatedId\":" + contractId + ",\"owner\":\"alice\"}")));
+        long taskId = asLong(task.get("id"));
+        assertEquals("PENDING", task.get("status"));
+        Map<String, Object> doneTask = data(json(request("POST", "/api/crm/task/complete?id=" + taskId, null)));
+        assertEquals("DONE", doneTask.get("status"));
+        assertNotNull(doneTask.get("completedTime"));
+        List<?> doneTasks = data(json(request("GET", "/api/crm/task/list?status=DONE&owner=alice", null)));
+        assertEquals(1, doneTasks.size());
+
+        // 5) 工单：新建 OPEN -> 解决 RESOLVED（必须填处理结果）-> 关闭 CLOSED
+        Map<String, Object> ticket = data(json(request("POST", "/api/crm/ticket/add",
+                "{\"customerId\":" + customerId + ",\"title\":\"登录异常\",\"content\":\"无法登录\","
+                        + "\"priority\":\"HIGH\",\"assignee\":\"bob\"}")));
+        long ticketId = asLong(ticket.get("id"));
+        assertEquals("OPEN", ticket.get("status"));
+        assertEquals("HIGH", ticket.get("priority"));
+        assertNotNull(ticket.get("ticketNo"));
+        // 未解决不能直接关闭
+        assertEquals(Boolean.FALSE, json(request("POST", "/api/crm/ticket/close?id=" + ticketId, null)).get("success"));
+        Map<String, Object> resolved = data(json(request("POST",
+                "/api/crm/ticket/resolve?id=" + ticketId + "&resolution=" + java.net.URLEncoder.encode("重置密码后恢复", "UTF-8"), null)));
+        assertEquals("RESOLVED", resolved.get("status"));
+        Map<String, Object> closed = data(json(request("POST", "/api/crm/ticket/close?id=" + ticketId, null)));
+        assertEquals("CLOSED", closed.get("status"));
+        assertNotNull(closed.get("closedTime"));
+
+        // 6) 总览统计包含新板块字段
+        Map<String, Object> stats = data(json(request("GET", "/api/crm/dashboard/stats", null)));
+        assertEquals(1L, asLong(stats.get("totalLeads")));
+        assertEquals(1L, asLong(stats.get("convertedLeads")));
+        assertEquals(1L, asLong(stats.get("totalContracts")));
+        assertEquals(1L, asLong(stats.get("totalTasks")));
+        assertEquals(1L, asLong(stats.get("doneTasks")));
+        assertEquals(1L, asLong(stats.get("totalTickets")));
+        assertEquals(0L, asLong(stats.get("openTickets")));
+        assertEquals(0, new java.math.BigDecimal("4000.00").compareTo(new java.math.BigDecimal(String.valueOf(stats.get("receivedPaymentAmount")))));
+
+        // 7) 客户下有合同/工单时删除被拒；清理后可删（保持库清空以便其它用例断言）
+        assertEquals(Boolean.FALSE, json(request("POST", "/api/crm/customer/delete?id=" + customerId, null)).get("success"));
+        assertEquals(Boolean.TRUE, json(request("POST", "/api/crm/task/delete?id=" + taskId, null)).get("success"));
+        assertEquals(Boolean.TRUE, json(request("POST", "/api/crm/ticket/delete?id=" + ticketId, null)).get("success"));
+        assertEquals(Boolean.TRUE, json(request("POST", "/api/crm/payment/delete?id=" + paymentId, null)).get("success"));
+        assertEquals(Boolean.TRUE, json(request("POST", "/api/crm/contract/delete?id=" + contractId, null)).get("success"));
+        assertEquals(Boolean.TRUE, json(request("POST", "/api/crm/contact/delete?id=" + contactId, null)).get("success"));
+        assertEquals(Boolean.TRUE, json(request("POST", "/api/crm/customer/delete?id=" + customerId, null)).get("success"));
+    }
+
+    @Test
     void customer_contact_opportunity_follow_and_dashboard_write_through_http_to_isolated_h2() throws Exception {
         // 1) 新建客户
         String customerBody = "{\"name\":\"隔离测试客户\",\"industry\":\"软件\",\"level\":\"A\","

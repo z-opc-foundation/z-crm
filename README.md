@@ -1,6 +1,6 @@
 # z-crm
 
-> 客户关系管理（CRM）—— 客户 / 联系人 / 商机 / 跟进记录 4 表 + 总览统计，一个依赖拿到全套 `/api/crm/**` 与 `/z-crm/*` 前端面。
+> 客户关系管理（CRM）—— 客户 / 联系人 / 商机 / 跟进记录 / 线索 / 合同 / 回款 / 任务 / 工单 9 表 + 总览统计，一个依赖拿到全套 `/api/crm/**` 与 `/z-crm/*` 前端面。
 
 ---
 
@@ -23,11 +23,16 @@
 
 | 能力 | 类 | 说明 |
 |------|----|------|
-| 客户管理 | `CrmCustomerServiceImpl` · `CustomerController` | CRUD + keyword/status/level/owner 筛选；有联系人/商机时拒绝删除；删除客户时清理其 CUSTOMER 跟进记录 |
+| 客户管理 | `CrmCustomerServiceImpl` · `CustomerController` | CRUD + keyword/status/level/owner 筛选；有联系人/商机/合同/回款/工单时拒绝删除；删除客户时清理其 CUSTOMER 跟进记录 |
 | 联系人 | `CrmContactServiceImpl` · `ContactController` | CRUD + 按客户/关键字筛选；校验所属客户存在；主要联系人 `isPrimary` 置顶 |
 | 商机管理 | `CrmOpportunityServiceImpl` · `OpportunityController` | CRUD + 阶段校验（LEAD/QUALIFIED/PROPOSAL/NEGOTIATION/WON/LOST）+ 按阶段汇总 **数量与金额** |
 | 跟进记录 | `CrmFollowRecordServiceImpl` · `FollowRecordController` | CRUD（对象 CUSTOMER|OPPORTUNITY，方式 CALL/MEETING/EMAIL/NOTE/VISIT）；校验对象存在 |
-| 总览统计 | `CrmCustomerServiceImpl#stats` · `DashboardController` | 客户总数、状态/等级/行业分布、商机总数/进行中/总额/赢单额、联系人与跟进数、最近 5 条跟进、阶段汇总 `stages` |
+| 线索管理 | `CrmLeadServiceImpl` · `LeadController` | CRUD + 状态/来源筛选；校验状态枚举；一键转客户（生成客户 + 可选主要联系人）；转化后不可删/不可重复转 |
+| 合同管理 | `CrmContractServiceImpl` · `ContractController` | CRUD + 自动编号 `CT...`；状态流转仅允许 DRAFT→ACTIVE→COMPLETED 及 →TERMINATED；有回款记录时拒绝删除；回款明细查询 |
+| 回款管理 | `CrmPaymentServiceImpl` · `PaymentController` | CRUD + 自动编号 `PM...`；确认收款（置 RECEIVED、补日期、自动激活草稿合同）；按合同汇总合同额/已回/待回/未回 |
+| 任务待办 | `CrmTaskServiceImpl` · `TaskController` | CRUD + 关联对象（客户/商机/线索/合同）+ 完成标记（记录 completedTime） |
+| 售后工单 | `CrmTicketServiceImpl` · `TicketController` | CRUD + 自动编号 `TK...`；优先级/状态筛选；解决（必填处理结果）→ 关闭（仅已解决可关） |
+| 总览统计 | `CrmCustomerServiceImpl#stats` · `DashboardController` | 客户总数、状态/等级/行业分布、商机总数/进行中/总额/赢单额、联系人与跟进数、最近 5 条跟进、阶段汇总 `stages`，以及线索/合同/回款/任务/工单计数 |
 | 模块装配 | `CrmAutoConfiguration` · `CrmModuleDataSource` · `AutoConfiguration.imports` | 宿主无需 `@ComponentScan`；`dataSourceCrm` + `sqlSessionFactoryCrm` + `@MapperScan`，走 `z.base.db.crm.*` |
 | 异常透传 | `CrmExceptionAdvice` | 最高优先级 `@RestControllerAdvice`，`CrmBusinessException` 原样透传 code/message |
 

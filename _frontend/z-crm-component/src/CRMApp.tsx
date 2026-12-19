@@ -5,6 +5,11 @@ import CustomerList from './pages/CustomerList';
 import ContactList from './pages/ContactList';
 import OpportunityList from './pages/OpportunityList';
 import FollowList from './pages/FollowList';
+import LeadList from './pages/LeadList';
+import ContractList from './pages/ContractList';
+import PaymentList from './pages/PaymentList';
+import TaskList from './pages/TaskList';
+import TicketList from './pages/TicketList';
 import ComponentDoc from './pages/ComponentDoc';
 import { dashboardApi } from './services/api';
 import { crmBase, CrmBaseProvider } from './crmBase';
@@ -73,6 +78,21 @@ const CRMApp: React.FC<{ mountPath?: string }> = ({ mountPath }) => {
                 break;
             case 'follows':
                 content = <FollowList />;
+                break;
+            case 'leads':
+                content = <LeadList />;
+                break;
+            case 'contracts':
+                content = <ContractList />;
+                break;
+            case 'payments':
+                content = <PaymentList />;
+                break;
+            case 'tasks':
+                content = <TaskList />;
+                break;
+            case 'tickets':
+                content = <TicketList />;
                 break;
             default:
                 content = <Navigate to={`${base}/dashboard`} replace />;

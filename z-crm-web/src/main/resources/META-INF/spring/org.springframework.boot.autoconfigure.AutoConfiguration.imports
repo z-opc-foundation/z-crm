@@ -13,3 +13,13 @@ com.zifang.z.crm.web.api.ContactController
 com.zifang.z.crm.web.api.OpportunityController
 com.zifang.z.crm.web.api.FollowRecordController
 com.zifang.z.crm.web.api.DashboardController
+com.zifang.z.crm.core.service.impl.CrmLeadServiceImpl
+com.zifang.z.crm.core.service.impl.CrmContractServiceImpl
+com.zifang.z.crm.core.service.impl.CrmPaymentServiceImpl
+com.zifang.z.crm.core.service.impl.CrmTaskServiceImpl
+com.zifang.z.crm.core.service.impl.CrmTicketServiceImpl
+com.zifang.z.crm.web.api.LeadController
+com.zifang.z.crm.web.api.ContractController
+com.zifang.z.crm.web.api.PaymentController
+com.zifang.z.crm.web.api.TaskController
+com.zifang.z.crm.web.api.TicketController

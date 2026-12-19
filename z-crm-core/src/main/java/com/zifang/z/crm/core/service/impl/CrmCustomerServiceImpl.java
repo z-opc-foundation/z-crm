@@ -3,13 +3,23 @@ package com.zifang.z.crm.core.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.zifang.z.crm.core.common.exception.CrmBusinessException;
 import com.zifang.z.crm.core.domain.entity.CrmContactDO;
+import com.zifang.z.crm.core.domain.entity.CrmContractDO;
 import com.zifang.z.crm.core.domain.entity.CrmCustomerDO;
 import com.zifang.z.crm.core.domain.entity.CrmFollowRecordDO;
+import com.zifang.z.crm.core.domain.entity.CrmLeadDO;
 import com.zifang.z.crm.core.domain.entity.CrmOpportunityDO;
+import com.zifang.z.crm.core.domain.entity.CrmPaymentDO;
+import com.zifang.z.crm.core.domain.entity.CrmTaskDO;
+import com.zifang.z.crm.core.domain.entity.CrmTicketDO;
 import com.zifang.z.crm.core.domain.mapper.CrmContactMapper;
+import com.zifang.z.crm.core.domain.mapper.CrmContractMapper;
 import com.zifang.z.crm.core.domain.mapper.CrmCustomerMapper;
 import com.zifang.z.crm.core.domain.mapper.CrmFollowRecordMapper;
+import com.zifang.z.crm.core.domain.mapper.CrmLeadMapper;
 import com.zifang.z.crm.core.domain.mapper.CrmOpportunityMapper;
+import com.zifang.z.crm.core.domain.mapper.CrmPaymentMapper;
+import com.zifang.z.crm.core.domain.mapper.CrmTaskMapper;
+import com.zifang.z.crm.core.domain.mapper.CrmTicketMapper;
 import com.zifang.z.crm.core.service.CrmCustomerService;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -36,6 +46,16 @@ public class CrmCustomerServiceImpl implements CrmCustomerService {
     private CrmOpportunityMapper opportunityMapper;
     @Resource
     private CrmFollowRecordMapper followRecordMapper;
+    @Resource
+    private CrmLeadMapper leadMapper;
+    @Resource
+    private CrmContractMapper contractMapper;
+    @Resource
+    private CrmPaymentMapper paymentMapper;
+    @Resource
+    private CrmTaskMapper taskMapper;
+    @Resource
+    private CrmTicketMapper ticketMapper;
 
     @Override
     public List<CrmCustomerDO> list(String keyword, String status, String level, String owner) {
@@ -117,8 +137,13 @@ public class CrmCustomerServiceImpl implements CrmCustomerService {
         getById(id);
         Long contacts = contactMapper.selectCount(new QueryWrapper<CrmContactDO>().eq("customer_id", id));
         Long opportunities = opportunityMapper.selectCount(new QueryWrapper<CrmOpportunityDO>().eq("customer_id", id));
-        if ((contacts != null && contacts > 0) || (opportunities != null && opportunities > 0)) {
-            throw new CrmBusinessException("客户下仍有联系人/商机，无法删除");
+        Long contracts = contractMapper.selectCount(new QueryWrapper<CrmContractDO>().eq("customer_id", id));
+        Long tickets = ticketMapper.selectCount(new QueryWrapper<CrmTicketDO>().eq("customer_id", id));
+        Long payments = paymentMapper.selectCount(new QueryWrapper<CrmPaymentDO>().eq("customer_id", id));
+        if ((contacts != null && contacts > 0) || (opportunities != null && opportunities > 0)
+                || (contracts != null && contracts > 0) || (tickets != null && tickets > 0)
+                || (payments != null && payments > 0)) {
+            throw new CrmBusinessException("客户下仍有联系人/商机/合同/回款/工单，无法删除");
         }
         // 清理该客户的跟进记录（跟进对象为 CUSTOMER 且 ID 为该客户）
         followRecordMapper.delete(new QueryWrapper<CrmFollowRecordDO>()
@@ -193,6 +218,55 @@ public class CrmCustomerServiceImpl implements CrmCustomerService {
             recentList.add(m);
         }
         result.put("recentFollowRecords", recentList);
+
+        // 线索 / 合同 / 回款 / 任务 / 工单汇总
+        List<CrmLeadDO> leads = leadMapper.selectList(null);
+        long convertedLeads = leads.stream().filter(l -> CrmLeadDO.STATUS_CONVERTED.equals(l.getStatus())).count();
+        result.put("totalLeads", leads.size());
+        result.put("convertedLeads", convertedLeads);
+
+        List<CrmContractDO> contracts = contractMapper.selectList(null);
+        BigDecimal contractAmount = BigDecimal.ZERO;
+        BigDecimal activeContractAmount = BigDecimal.ZERO;
+        for (CrmContractDO c : contracts) {
+            BigDecimal amount = c.getAmount() == null ? BigDecimal.ZERO : c.getAmount();
+            contractAmount = contractAmount.add(amount);
+            if (CrmContractDO.STATUS_ACTIVE.equals(c.getStatus())) {
+                activeContractAmount = activeContractAmount.add(amount);
+            }
+        }
+        result.put("totalContracts", contracts.size());
+        result.put("contractAmount", contractAmount);
+        result.put("activeContractAmount", activeContractAmount);
+
+        List<CrmPaymentDO> payments = paymentMapper.selectList(null);
+        BigDecimal receivedPayment = BigDecimal.ZERO;
+        BigDecimal pendingPayment = BigDecimal.ZERO;
+        for (CrmPaymentDO p : payments) {
+            BigDecimal amount = p.getAmount() == null ? BigDecimal.ZERO : p.getAmount();
+            if (CrmPaymentDO.STATUS_RECEIVED.equals(p.getStatus())) {
+                receivedPayment = receivedPayment.add(amount);
+            } else {
+                pendingPayment = pendingPayment.add(amount);
+            }
+        }
+        result.put("totalPayments", payments.size());
+        result.put("receivedPaymentAmount", receivedPayment);
+        result.put("pendingPaymentAmount", pendingPayment);
+
+        List<CrmTaskDO> tasks = taskMapper.selectList(null);
+        long pendingTasks = tasks.stream().filter(t -> CrmTaskDO.STATUS_PENDING.equals(t.getStatus())).count();
+        long doneTasks = tasks.stream().filter(t -> CrmTaskDO.STATUS_DONE.equals(t.getStatus())).count();
+        result.put("totalTasks", tasks.size());
+        result.put("pendingTasks", pendingTasks);
+        result.put("doneTasks", doneTasks);
+
+        List<CrmTicketDO> tickets = ticketMapper.selectList(null);
+        long openTickets = tickets.stream().filter(t -> !CrmTicketDO.STATUS_CLOSED.equals(t.getStatus())
+                && !CrmTicketDO.STATUS_RESOLVED.equals(t.getStatus())).count();
+        result.put("totalTickets", tickets.size());
+        result.put("openTickets", openTickets);
+
         return result;
     }
 }

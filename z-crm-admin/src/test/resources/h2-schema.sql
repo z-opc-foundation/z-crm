@@ -52,3 +52,81 @@ CREATE TABLE IF NOT EXISTS z_crm_follow_record (
     create_time DATETIME,
     update_time DATETIME
 );
+
+CREATE TABLE IF NOT EXISTS z_crm_lead (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(128) NOT NULL,
+    company VARCHAR(128),
+    phone VARCHAR(32),
+    email VARCHAR(128),
+    source VARCHAR(32),
+    status VARCHAR(16) NOT NULL DEFAULT 'NEW',
+    owner VARCHAR(64),
+    converted_customer_id BIGINT,
+    remark TEXT,
+    create_time DATETIME,
+    update_time DATETIME
+);
+
+CREATE TABLE IF NOT EXISTS z_crm_contract (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    contract_no VARCHAR(64) NOT NULL,
+    title VARCHAR(128) NOT NULL,
+    customer_id BIGINT NOT NULL,
+    opportunity_id BIGINT,
+    amount DECIMAL(18, 2),
+    sign_date DATE,
+    start_date DATE,
+    end_date DATE,
+    status VARCHAR(16) NOT NULL DEFAULT 'DRAFT',
+    owner VARCHAR(64),
+    remark TEXT,
+    create_time DATETIME,
+    update_time DATETIME
+);
+
+CREATE TABLE IF NOT EXISTS z_crm_payment (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    payment_no VARCHAR(64) NOT NULL,
+    contract_id BIGINT NOT NULL,
+    customer_id BIGINT,
+    amount DECIMAL(18, 2) NOT NULL,
+    payment_date DATE,
+    method VARCHAR(16),
+    status VARCHAR(16) NOT NULL DEFAULT 'PENDING',
+    invoice_no VARCHAR(64),
+    owner VARCHAR(64),
+    remark TEXT,
+    create_time DATETIME,
+    update_time DATETIME
+);
+
+CREATE TABLE IF NOT EXISTS z_crm_task (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    title VARCHAR(128) NOT NULL,
+    task_type VARCHAR(16),
+    related_type VARCHAR(16),
+    related_id BIGINT,
+    due_time DATETIME,
+    owner VARCHAR(64),
+    status VARCHAR(16) NOT NULL DEFAULT 'PENDING',
+    completed_time DATETIME,
+    remark TEXT,
+    create_time DATETIME,
+    update_time DATETIME
+);
+
+CREATE TABLE IF NOT EXISTS z_crm_ticket (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    ticket_no VARCHAR(64) NOT NULL,
+    customer_id BIGINT NOT NULL,
+    title VARCHAR(128) NOT NULL,
+    content TEXT,
+    priority VARCHAR(16) NOT NULL DEFAULT 'MEDIUM',
+    status VARCHAR(16) NOT NULL DEFAULT 'OPEN',
+    assignee VARCHAR(64),
+    resolution TEXT,
+    closed_time DATETIME,
+    create_time DATETIME,
+    update_time DATETIME
+);
