@@ -1,0 +1,60 @@
+# =============================================================================
+# z-crm 启动配置 (application.yml)
+# 敏感项一律走环境变量, 仓库内不落真实地址/密钥.
+# =============================================================================
+
+server:
+  port: 8084
+  servlet:
+    context-path: /
+
+spring:
+  application:
+    name: z-crm
+  profiles:
+    active: dev
+  # SQL 会话工厂由 z-crm-web CrmModuleDataSource 手工装配 (z.base.db.crm.*),
+  # spring/druid/mybatis-plus 的自动装配会在其注册前抢跑, 一律排除
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration
+      - org.springframework.boot.autoconfigure.jdbc.DataSourceTransactionManagerAutoConfiguration
+      - com.alibaba.druid.spring.boot3.autoconfigure.DruidDataSourceAutoConfigure
+      - com.baomidou.mybatisplus.autoconfigure.MybatisPlusAutoConfiguration
+  jackson:
+    date-format: yyyy-MM-dd HH:mm:ss
+    time-zone: Asia/Shanghai
+  servlet:
+    multipart:
+      max-file-size: 50MB
+      max-request-size: 100MB
+
+# ------------------------------------------------------------
+# 数据源: z-boot-datasource-starter ModuleDataSourceTemplate
+# 模块键 z.base.db.crm.* 缺省时逐项回退 z.base.db.default.*
+# ------------------------------------------------------------
+z:
+  ext:
+    console:
+      enabled: true
+      url: ${ZEXT_CONSOLE_URL:http://192.168.31.136:8888}
+  base:
+    db:
+      default:
+        host: ${ZCRM_DB_HOST:127.0.0.1}
+        port: ${ZCRM_DB_PORT:3306}
+        database: ${ZCRM_DB_NAME:z_crm}
+        username: ${ZCRM_DB_USER:root}
+        password: ${ZCRM_DB_PASSWORD:}
+      crm:
+        host: ${ZCRM_DB_HOST:127.0.0.1}
+        port: ${ZCRM_DB_PORT:3306}
+        database: ${ZCRM_DB_NAME:z_crm}
+        username: ${ZCRM_DB_USER:root}
+        password: ${ZCRM_DB_PASSWORD:}
+
+logging:
+  level:
+    com.zifang.z.crm: info
+  pattern:
+    console: '%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{50} - %msg%n'
