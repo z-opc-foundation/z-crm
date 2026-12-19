@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Button, Card, Form, Input, message, Modal, Popconfirm, Select, Space, Table, Tag } from 'antd';
-import { EmptyState } from '@yuku123/z-frontend-common/ui';
+import { DEFAULT_PAGINATION, EmptyState } from '@yuku123/z-frontend-common/ui';
 import { CheckSquareOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { taskApi } from '../services/api';
 
@@ -122,7 +122,7 @@ const TaskList: React.FC = () => {
                     rowKey="id"
                     dataSource={rows}
                     loading={loading}
-                    pagination={{ pageSize: 20, showTotal: (t) => `共 ${t} 条` }}
+                    pagination={{ ...DEFAULT_PAGINATION, pageSize: 20 }}
                     locale={{ emptyText: <EmptyState title="还没有任务" description="创建待办任务，到期提醒不遗漏" /> }}
                     columns={[
                         { title: 'ID', dataIndex: 'id', width: 60 },

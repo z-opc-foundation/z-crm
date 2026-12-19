@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Button, Card, Form, Input, InputNumber, message, Modal, Popconfirm, Select, Space, Table, Tag } from 'antd';
-import { EmptyState } from '@yuku123/z-frontend-common/ui';
+import { DEFAULT_PAGINATION, EmptyState } from '@yuku123/z-frontend-common/ui';
 import { AccountBookOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { contractApi, paymentApi } from '../services/api';
 
@@ -150,7 +150,7 @@ const PaymentList: React.FC = () => {
                     rowKey="id"
                     dataSource={rows}
                     loading={loading}
-                    pagination={{ pageSize: 20, showTotal: (t) => `共 ${t} 条` }}
+                    pagination={{ ...DEFAULT_PAGINATION, pageSize: 20 }}
                     locale={{ emptyText: <EmptyState title="还没有回款记录" description="按合同登记回款计划并确认收款" /> }}
                     columns={[
                         { title: 'ID', dataIndex: 'id', width: 60 },

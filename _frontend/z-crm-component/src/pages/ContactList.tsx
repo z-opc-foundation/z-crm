@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Button, Card, Form, Input, message, Modal, Popconfirm, Select, Space, Table, Tag } from 'antd';
-import { EmptyState } from '@yuku123/z-frontend-common/ui';
+import { DEFAULT_PAGINATION, EmptyState } from '@yuku123/z-frontend-common/ui';
 import { ContactsOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { contactApi, customerApi } from '../services/api';
 
@@ -121,7 +121,7 @@ const ContactList: React.FC = () => {
                     rowKey="id"
                     dataSource={rows}
                     loading={loading}
-                    pagination={{ pageSize: 20, showTotal: (t) => `共 ${t} 条` }}
+                    pagination={{ ...DEFAULT_PAGINATION, pageSize: 20 }}
                     locale={{ emptyText: <EmptyState title="还没有联系人" description="先建客户，再给客户添加联系人" /> }}
                     columns={[
                         { title: 'ID', dataIndex: 'id', width: 60 },

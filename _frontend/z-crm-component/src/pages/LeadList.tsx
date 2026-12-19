@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Button, Card, Form, Input, message, Modal, Popconfirm, Select, Space, Table, Tag } from 'antd';
-import { EmptyState } from '@yuku123/z-frontend-common/ui';
+import { DEFAULT_PAGINATION, EmptyState } from '@yuku123/z-frontend-common/ui';
 import { PlusOutlined, ReloadOutlined, UserAddOutlined } from '@ant-design/icons';
 import { leadApi } from '../services/api';
 
@@ -134,7 +134,7 @@ const LeadList: React.FC = () => {
                     rowKey="id"
                     dataSource={rows}
                     loading={loading}
-                    pagination={{ pageSize: 20, showTotal: (t) => `共 ${t} 条` }}
+                    pagination={{ ...DEFAULT_PAGINATION, pageSize: 20 }}
                     locale={{ emptyText: <EmptyState title="还没有线索" description="录入线索并跟进，合格后一键转客户" /> }}
                     columns={[
                         { title: 'ID', dataIndex: 'id', width: 60 },

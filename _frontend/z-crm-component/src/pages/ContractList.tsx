@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Button, Card, DatePicker, Form, Input, InputNumber, message, Modal, Popconfirm, Select, Space, Table, Tag } from 'antd';
-import { EmptyState } from '@yuku123/z-frontend-common/ui';
+import { DEFAULT_PAGINATION, EmptyState } from '@yuku123/z-frontend-common/ui';
 import { FileDoneOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { contractApi, customerApi, opportunityApi } from '../services/api';
@@ -157,7 +157,7 @@ const ContractList: React.FC = () => {
                     rowKey="id"
                     dataSource={rows}
                     loading={loading}
-                    pagination={{ pageSize: 20, showTotal: (t) => `共 ${t} 条` }}
+                    pagination={{ ...DEFAULT_PAGINATION, pageSize: 20 }}
                     locale={{ emptyText: <EmptyState title="还没有合同" description="从商机成交到合同回款全程可追溯" /> }}
                     columns={[
                         { title: 'ID', dataIndex: 'id', width: 60 },
