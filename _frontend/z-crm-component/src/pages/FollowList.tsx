@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Button, Card, Form, Input, message, Modal, Popconfirm, Radio, Select, Space, Table, Tag } from 'antd';
-import { DEFAULT_PAGINATION, EmptyState } from '@yuku123/z-frontend-common/ui';
+import { DEFAULT_PAGINATION, EmptyState, ErrorState, LoadingState } from '@yuku123/z-frontend-common/ui';
 import { MessageOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons';
+import { CrudModal, errText } from '../spec';
 import { customerApi, followApi, opportunityApi } from '../services/api';
 
 const CHANNEL_OPTIONS = [
@@ -18,10 +19,17 @@ const FollowList: React.FC = () => {
     const [rows, setRows] = useState<any[]>([]);
     const [customers, setCustomers] = useState<any[]>([]);
     const [opportunities, setOpportunities] = useState<any[]>([]);
-    const [loading, setLoading] = useState(false);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
     const [modalOpen, setModalOpen] = useState(false);
     const [editing, setEditing] = useState<any>(null);
     const [filters, setFilters] = useState<{ targetType?: string; targetId?: number }>({});
+    const hasFilter = Object.values(filters).some((v) => v !== undefined && v !== null && v !== '');
+    const [filterEpoch, setFilterEpoch] = useState(0);
+    const clearFilters = () => {
+        setFilters({});
+        setFilterEpoch((n) => n + 1);
+    };
     const [form] = Form.useForm();
     const targetType = Form.useWatch('targetType', form);
 
@@ -33,8 +41,9 @@ const FollowList: React.FC = () => {
                 targetId: filters.targetId,
             });
             setRows(Array.isArray(data) ? data : []);
+            setError(null);
         } catch (e: any) {
-            message.error('加载失败: ' + (e?.message || e));
+            setError(errText(e));
         } finally {
             setLoading(false);
         }
@@ -46,7 +55,7 @@ const FollowList: React.FC = () => {
             setCustomers(Array.isArray(cs) ? cs : []);
             setOpportunities(Array.isArray(os) ? os : []);
         } catch {
-            // 下拉数据加载失败不阻断列表
+            message.warning('下拉主数据加载失败，名称可能显示为编号');
         }
     };
 
@@ -76,6 +85,7 @@ const FollowList: React.FC = () => {
 
     const handleEdit = (r: any) => {
         setEditing(r);
+        form.resetFields();
         form.setFieldsValue(r);
         setModalOpen(true);
     };
@@ -94,7 +104,7 @@ const FollowList: React.FC = () => {
             load();
         } catch (e: any) {
             if (e?.errorFields) return;
-            message.error('保存失败: ' + (e?.message || e));
+            Modal.error({ title: '保存失败', content: errText(e) });
         }
     };
 
@@ -104,7 +114,7 @@ const FollowList: React.FC = () => {
             message.success('删除成功');
             load();
         } catch (e: any) {
-            message.error('删除失败: ' + (e?.message || e));
+            Modal.error({ title: '删除失败', content: errText(e) });
         }
     };
 
@@ -117,14 +127,14 @@ const FollowList: React.FC = () => {
                 title={<Space><MessageOutlined /> 跟进记录</Space>}
                 extra={
                     <Space wrap>
-                        <Select
+                        <Select key={filterEpoch}
                             allowClear
                             placeholder="对象类型"
                             style={{ width: 120 }}
                             options={[{ value: 'CUSTOMER', label: '客户' }, { value: 'OPPORTUNITY', label: '商机' }]}
                             onChange={(v) => setFilters((f) => ({ ...f, targetType: v, targetId: undefined }))}
                         />
-                        <Select
+                        <Select key={filterEpoch}
                             allowClear
                             showSearch
                             optionFilterProp="label"
@@ -133,17 +143,38 @@ const FollowList: React.FC = () => {
                             options={targetOptions(filters.targetType || 'CUSTOMER')}
                             onChange={(v) => setFilters((f) => ({ ...f, targetId: v }))}
                         />
-                        <Button icon={<ReloadOutlined />} onClick={load}>刷新</Button>
+                        <Button icon={<ReloadOutlined />} loading={loading} onClick={load}>刷新</Button>
                         <Button type="primary" icon={<PlusOutlined />} onClick={handleAdd}>新增跟进</Button>
                     </Space>
                 }
             >
+                {error ? (
+                    <ErrorState title="加载失败" description={error} onRetry={load} />
+                ) : loading && rows.length === 0 ? (
+                    <LoadingState variant="table" rows={6} />
+                ) : (
                 <Table
                     rowKey="id"
+                    size="small"
+                    scroll={{ x: 'max-content' }}
                     dataSource={rows}
                     loading={loading}
                     pagination={{ ...DEFAULT_PAGINATION, pageSize: 20 }}
-                    locale={{ emptyText: <EmptyState title="还没有跟进记录" description="记录每一次客户沟通" /> }}
+                    locale={{ emptyText: hasFilter ? (
+                        <EmptyState
+                            title="没有匹配的记录"
+                            description="换个筛选条件试试，或清空过滤查看全部。"
+                            actionText="清空过滤"
+                            onAction={clearFilters}
+                        />
+                    ) : (
+                        <EmptyState
+                            title="还没有跟进记录"
+                            description="记录每一次客户沟通"
+                            actionText="新增跟进"
+                            onAction={handleAdd}
+                        />
+                    ) }}
                     columns={[
                         { title: 'ID', dataIndex: 'id', width: 60 },
                         {
@@ -152,19 +183,19 @@ const FollowList: React.FC = () => {
                         },
                         {
                             title: '方式', dataIndex: 'channel', width: 90,
-                            render: (c) => <Tag>{CHANNEL_LABEL[c] || c || '-'}</Tag>,
+                            render: (c) => <Tag>{CHANNEL_LABEL[c] || c || '—'}</Tag>,
                         },
                         { title: '跟进内容', dataIndex: 'content', ellipsis: true },
-                        { title: '跟进人', dataIndex: 'owner', width: 100, render: (t) => t || '-' },
-                        { title: '跟进时间', dataIndex: 'followTime', width: 170, render: (t) => t || '-' },
+                        { title: '跟进人', dataIndex: 'owner', width: 100, render: (t) => t || '—' },
+                        { title: '跟进时间', dataIndex: 'followTime', width: 170, render: (t) => t || '—' },
                         {
                             title: '操作', width: 140, fixed: 'right',
                             render: (_, r) => (
                                 <Space>
                                     <Button type="link" size="small" onClick={() => handleEdit(r)}>编辑</Button>
                                     <Popconfirm
-                                        title="确认删除该跟进记录？"
-                                        okText="删除"
+                                        title={`删除跟进记录 #${r.id}？`}
+                                        description="删除后不可恢复。" okText="删除"
                                         okButtonProps={{ danger: true }}
                                         cancelText="取消"
                                         onConfirm={() => handleDelete(r.id)}
@@ -176,10 +207,10 @@ const FollowList: React.FC = () => {
                         },
                     ]}
                 />
+                )}
             </Card>
 
-            <Modal title={editing ? '编辑跟进记录' : '新增跟进记录'} open={modalOpen}
-                   onCancel={() => setModalOpen(false)} onOk={handleSave} destroyOnHidden width={560}>
+            <CrudModal form={form} title={editing ? '编辑跟进记录' : '新增跟进记录'} open={modalOpen} onClose={() => setModalOpen(false)} onOk={handleSave} width={560}>
                 <Form form={form} layout="vertical">
                     <Form.Item name="targetType" label="对象类型" rules={[{ required: true }]}>
                         <Radio.Group
@@ -203,7 +234,7 @@ const FollowList: React.FC = () => {
                         <Input.TextArea rows={3} placeholder="记录本次沟通要点" />
                     </Form.Item>
                 </Form>
-            </Modal>
+            </CrudModal>
         </div>
     );
 };

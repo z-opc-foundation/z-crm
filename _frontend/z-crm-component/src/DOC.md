@@ -91,3 +91,13 @@ configureCrm({ apiBase: '/api' });   // 默认即 '/api'
 | POST | `/api/crm/task/add` / `update` / `delete` / `complete` | 任务维护 / 标记完成（?id） |
 | GET | `/api/crm/ticket/list` / `get` | 工单列表（keyword/customerId/status/priority）/ 详情 |
 | POST | `/api/crm/ticket/add` / `update` / `delete` / `resolve` / `close` | 工单维护 / 解决（?id&resolution）/ 关闭（?id） |
+
+---
+
+## 五、品牌
+
+- 品牌名：z-crm 客户管理
+- 主色：`#2563eb`（蓝），渐变 `#2563eb → #7c3aed`（蓝紫）
+- 图标：`_frontend/z-crm-suit/public/icon.png`（1024×1024 真 PNG，圆角方形渐变底 + 白色双人/爱心图形）
+- 接线：`AppLayout appIcon={{ icon: <img src="/icon.png" ... />, color: '#2563eb', label: 'z-crm 客户管理' }}`
+- 前端遵循 lead《008_前端开发规范》：四态（`LoadingState` / `ErrorState` / 空态三档）、列表分页统一走 `DEFAULT_PAGINATION`、新建/编辑统一走 `CrudModal`（防误关 / 未保存确认 / 提交 loading）、失败统一 `Modal.error`。

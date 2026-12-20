@@ -12,6 +12,7 @@ import TaskList from './pages/TaskList';
 import TicketList from './pages/TicketList';
 import ComponentDoc from './pages/ComponentDoc';
 import { dashboardApi } from './services/api';
+import { ErrorState, LoadingState } from '@yuku123/z-frontend-common/ui';
 import { crmBase, CrmBaseProvider } from './crmBase';
 
 /**
@@ -27,9 +28,12 @@ const CRMApp: React.FC<{ mountPath?: string }> = ({ mountPath }) => {
     const base = mountPath ?? crmBase(pathname);
     const isDocs = /\/docs\/?$/.test(pathname);
 
+    const [probeEpoch, setProbeEpoch] = useState(0);
+
     useEffect(() => {
         if (isDocs) return;
         let cancelled = false;
+        setBackend('checking');
         dashboardApi
             .stats()
             .then(() => {
@@ -41,19 +45,22 @@ const CRMApp: React.FC<{ mountPath?: string }> = ({ mountPath }) => {
         return () => {
             cancelled = true;
         };
-    }, [isDocs]);
+    }, [isDocs, probeEpoch]);
 
     let content: React.ReactNode;
     if (isDocs) {
         content = <ComponentDoc />;
     } else if (backend === 'checking') {
-        content = null;
+        content = <LoadingState variant="detail" rows={4} />;
     } else if (backend === 'missing') {
         content = (
-            <div style={{ padding: 24, color: '#64748b' }}>
-                <h3 style={{ margin: '0 0 8px' }}>z-crm 后端暂不可达</h3>
-                <p style={{ margin: 0 }}>请确认 z-crm-admin 已启动（默认端口 8084），或 <a href={`${base}/docs`}>查看组件文档</a>。</p>
-            </div>
+            <ErrorState
+                variant="full"
+                title="z-crm 后端暂不可达"
+                description="请确认 z-crm-admin 已启动（默认端口 8084），或稍后重试。"
+                onRetry={() => setProbeEpoch((n) => n + 1)}
+                retryText="重试连接"
+            />
         );
     } else {
         const rel = (base && pathname.startsWith(base)

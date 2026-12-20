@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { Button, Card, DatePicker, Form, Input, InputNumber, message, Modal, Popconfirm, Select, Space, Table, Tag } from 'antd';
-import { DEFAULT_PAGINATION, EmptyState } from '@yuku123/z-frontend-common/ui';
+import { DEFAULT_PAGINATION, EmptyState, ErrorState, LoadingState } from '@yuku123/z-frontend-common/ui';
 import { PlusOutlined, ReloadOutlined, RiseOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
+import { CrudModal, errText } from '../spec';
 import { customerApi, opportunityApi } from '../services/api';
 
 export const OPPORTUNITY_STAGES: Record<string, { label: string; color: string }> = {
@@ -20,10 +21,17 @@ const STAGE_OPTIONS = Object.entries(OPPORTUNITY_STAGES).map(([value, v]) => ({ 
 const OpportunityList: React.FC = () => {
     const [rows, setRows] = useState<any[]>([]);
     const [customers, setCustomers] = useState<any[]>([]);
-    const [loading, setLoading] = useState(false);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
     const [modalOpen, setModalOpen] = useState(false);
     const [editing, setEditing] = useState<any>(null);
     const [filters, setFilters] = useState<{ keyword?: string; customerId?: number; stage?: string }>({});
+    const hasFilter = Object.values(filters).some((v) => v !== undefined && v !== null && v !== '');
+    const [filterEpoch, setFilterEpoch] = useState(0);
+    const clearFilters = () => {
+        setFilters({});
+        setFilterEpoch((n) => n + 1);
+    };
     const [form] = Form.useForm();
 
     const load = async () => {
@@ -35,8 +43,9 @@ const OpportunityList: React.FC = () => {
                 stage: filters.stage || undefined,
             });
             setRows(Array.isArray(data) ? data : []);
+            setError(null);
         } catch (e: any) {
-            message.error('加载失败: ' + (e?.message || e));
+            setError(errText(e));
         } finally {
             setLoading(false);
         }
@@ -48,6 +57,7 @@ const OpportunityList: React.FC = () => {
             setCustomers(Array.isArray(data) ? data : []);
         } catch {
             setCustomers([]);
+            message.warning('客户下拉数据加载失败，列表仍可查看');
         }
     };
 
@@ -70,6 +80,7 @@ const OpportunityList: React.FC = () => {
 
     const handleEdit = (r: any) => {
         setEditing(r);
+        form.resetFields();
         form.setFieldsValue({
             ...r,
             expectedCloseDate: r.expectedCloseDate ? dayjs(r.expectedCloseDate) : undefined,
@@ -95,7 +106,7 @@ const OpportunityList: React.FC = () => {
             load();
         } catch (e: any) {
             if (e?.errorFields) return;
-            message.error('保存失败: ' + (e?.message || e));
+            Modal.error({ title: '保存失败', content: errText(e) });
         }
     };
 
@@ -105,7 +116,7 @@ const OpportunityList: React.FC = () => {
             message.success('删除成功');
             load();
         } catch (e: any) {
-            message.error('删除失败: ' + (e?.message || e));
+            Modal.error({ title: '删除失败', content: errText(e) });
         }
     };
 
@@ -123,7 +134,7 @@ const OpportunityList: React.FC = () => {
                             style={{ width: 180 }}
                             onSearch={(v) => setFilters((f) => ({ ...f, keyword: v }))}
                         />
-                        <Select
+                        <Select key={filterEpoch}
                             allowClear
                             showSearch
                             optionFilterProp="label"
@@ -132,50 +143,71 @@ const OpportunityList: React.FC = () => {
                             options={customerOptions}
                             onChange={(v) => setFilters((f) => ({ ...f, customerId: v }))}
                         />
-                        <Select
+                        <Select key={filterEpoch}
                             allowClear
                             placeholder="阶段"
                             style={{ width: 110 }}
                             options={STAGE_OPTIONS}
                             onChange={(v) => setFilters((f) => ({ ...f, stage: v }))}
                         />
-                        <Button icon={<ReloadOutlined />} onClick={load}>刷新</Button>
+                        <Button icon={<ReloadOutlined />} loading={loading} onClick={load}>刷新</Button>
                         <Button type="primary" icon={<PlusOutlined />} onClick={handleAdd}>新增商机</Button>
                     </Space>
                 }
             >
+                {error ? (
+                    <ErrorState title="加载失败" description={error} onRetry={load} />
+                ) : loading && rows.length === 0 ? (
+                    <LoadingState variant="table" rows={6} />
+                ) : (
                 <Table
                     rowKey="id"
+                    size="small"
+                    scroll={{ x: 'max-content' }}
                     dataSource={rows}
                     loading={loading}
                     pagination={{ ...DEFAULT_PAGINATION, pageSize: 20 }}
-                    locale={{ emptyText: <EmptyState title="还没有商机" description="从一条线索开始跟踪" /> }}
+                    locale={{ emptyText: hasFilter ? (
+                        <EmptyState
+                            title="没有匹配的记录"
+                            description="换个筛选条件试试，或清空过滤查看全部。"
+                            actionText="清空过滤"
+                            onAction={clearFilters}
+                        />
+                    ) : (
+                        <EmptyState
+                            title="还没有商机"
+                            description="从一条线索开始跟踪"
+                            actionText="新增商机"
+                            onAction={handleAdd}
+                        />
+                    ) }}
                     columns={[
                         { title: 'ID', dataIndex: 'id', width: 60 },
                         { title: '商机名称', dataIndex: 'name', width: 200 },
                         { title: '所属客户', dataIndex: 'customerId', width: 160, render: (id) => customerName(id) },
                         {
                             title: '预计金额', dataIndex: 'amount', width: 130,
-                            render: (v) => (v != null ? Number(v).toFixed(2) : '-'),
+                            render: (v) => (v != null ? Number(v).toFixed(2) : '—'),
                         },
                         {
                             title: '阶段', dataIndex: 'stage', width: 100,
                             render: (s) => {
                                 const cfg = OPPORTUNITY_STAGES[s];
-                                return cfg ? <Tag color={cfg.color}>{cfg.label}</Tag> : (s || '-');
+                                return cfg ? <Tag color={cfg.color}>{cfg.label}</Tag> : (s || '—');
                             },
                         },
-                        { title: '概率', dataIndex: 'probability', width: 80, render: (v) => (v != null ? `${v}%` : '-') },
-                        { title: '预计成交', dataIndex: 'expectedCloseDate', width: 120, render: (t) => (t ? String(t).slice(0, 10) : '-') },
-                        { title: '负责人', dataIndex: 'owner', width: 100, render: (t) => t || '-' },
+                        { title: '概率', dataIndex: 'probability', width: 80, render: (v) => (v != null ? `${v}%` : '—') },
+                        { title: '预计成交', dataIndex: 'expectedCloseDate', width: 120, render: (t) => (t ? String(t).slice(0, 10) : '—') },
+                        { title: '负责人', dataIndex: 'owner', width: 100, render: (t) => t || '—' },
                         {
                             title: '操作', width: 140, fixed: 'right',
                             render: (_, r) => (
                                 <Space>
                                     <Button type="link" size="small" onClick={() => handleEdit(r)}>编辑</Button>
                                     <Popconfirm
-                                        title="确认删除该商机？"
-                                        okText="删除"
+                                        title={`删除商机「${r.name}」？`}
+                                        description="删除后不可恢复。" okText="删除"
                                         okButtonProps={{ danger: true }}
                                         cancelText="取消"
                                         onConfirm={() => handleDelete(r.id)}
@@ -187,10 +219,10 @@ const OpportunityList: React.FC = () => {
                         },
                     ]}
                 />
+                )}
             </Card>
 
-            <Modal title={editing ? '编辑商机' : '新增商机'} open={modalOpen}
-                   onCancel={() => setModalOpen(false)} onOk={handleSave} destroyOnHidden width={580}>
+            <CrudModal form={form} title={editing ? '编辑商机' : '新增商机'} open={modalOpen} onClose={() => setModalOpen(false)} onOk={handleSave} width={580}>
                 <Form form={form} layout="vertical">
                     <Form.Item name="name" label="商机名称" rules={[{ required: true, message: '请输入商机名称' }]}>
                         <Input placeholder="如: 年度框架合作协议" />
@@ -221,7 +253,7 @@ const OpportunityList: React.FC = () => {
                         <Input.TextArea rows={2} />
                     </Form.Item>
                 </Form>
-            </Modal>
+            </CrudModal>
         </div>
     );
 };
