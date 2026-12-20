@@ -1,6 +1,7 @@
 package com.zifang.z.crm.core.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.zifang.z.crm.core.common.exception.CrmBusinessException;
 import com.zifang.z.crm.core.domain.entity.CrmContractDO;
 import com.zifang.z.crm.core.domain.entity.CrmCustomerDO;
@@ -177,9 +178,18 @@ public class CrmContractServiceImpl implements CrmContractService {
         if (!allowed) {
             throw new CrmBusinessException("合同状态不允许从 " + current + " 流转到 " + status);
         }
+        Date now = new Date();
+        // 条件更新：并发流转只有基于当前状态的请求能成功
+        int updated = contractMapper.update(null, new UpdateWrapper<CrmContractDO>()
+                .eq("id", id)
+                .eq("status", current)
+                .set("status", status)
+                .set("update_time", now));
+        if (updated == 0) {
+            throw new CrmBusinessException("合同状态已被其他操作变更，请刷新后重试: " + id);
+        }
         contract.setStatus(status);
-        contract.setUpdateTime(new Date());
-        contractMapper.updateById(contract);
+        contract.setUpdateTime(now);
         return contract;
     }
 

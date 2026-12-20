@@ -22,8 +22,15 @@ import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.Statement;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -35,9 +42,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class CrmIsolatedWriteChainTest {
 
     private static final String H2_URL =
-            "jdbc:h2:mem:zcrm_isolated;MODE=MySQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE";
+            "jdbc:h2:mem:zcrm_isolated;MODE=MySQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE;LOCK_TIMEOUT=10000";
     private static ConfigurableApplicationContext context;
     private static int port;
+    private static String token;
     private static final HttpClient HTTP = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(5)).build();
     private static final ObjectMapper MAPPER = new ObjectMapper();
@@ -59,14 +67,17 @@ class CrmIsolatedWriteChainTest {
                 "--server.port=0",
                 "--spring.main.banner-mode=off",
                 "--z.ext.console.enabled=false",
+                "--z.crm.console.username=admin",
+                "--z.crm.console.password=test-pass",
                 "--z.base.db.crm.jdbc-url=" + H2_URL,
                 "--z.base.db.crm.driver-class-name=org.h2.Driver",
                 "--z.base.db.crm.username=sa",
                 "--z.base.db.crm.password=",
                 "--z.base.db.crm.initial-size=1",
                 "--z.base.db.crm.min-idle=1",
-                "--z.base.db.crm.max-active=5");
+                "--z.base.db.crm.max-active=20");
         port = ((WebServerApplicationContext) context).getWebServer().getPort();
+        token = loginToken("admin", "test-pass");
     }
 
     @AfterAll
@@ -79,7 +90,16 @@ class CrmIsolatedWriteChainTest {
     }
 
     private HttpResponse<String> request(String method, String path, String json) throws Exception {
-        HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(base() + path))
+        Map<String, String> headers = new LinkedHashMap<>();
+        if (token != null && !path.startsWith("/api/auth/login")) {
+            headers.put("Authorization", "Bearer " + token);
+        }
+        return rawRequest(method, path, json, headers);
+    }
+
+    private static HttpResponse<String> rawRequest(String method, String path, String json,
+                                                   Map<String, String> headers) throws Exception {
+        HttpRequest.Builder b = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
                 .timeout(Duration.ofSeconds(15));
         if (json == null) {
             b.method(method, HttpRequest.BodyPublishers.noBody());
@@ -87,7 +107,46 @@ class CrmIsolatedWriteChainTest {
             b.header("Content-Type", "application/json")
                     .method(method, HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8));
         }
+        if (headers != null) {
+            headers.forEach(b::header);
+        }
         return HTTP.send(b.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    @SuppressWarnings("unchecked")
+    private static String loginToken(String username, String password) throws Exception {
+        HttpResponse<String> resp = rawRequest("POST", "/api/auth/login",
+                "{\"username\":\"" + username + "\",\"password\":\"" + password + "\"}", null);
+        Map<String, Object> env = MAPPER.readValue(resp.body(), Map.class);
+        Map<String, Object> data = (Map<String, Object>) env.get("data");
+        return data == null ? null : (String) data.get("token");
+    }
+
+    private interface CallableTask {
+        Map<String, Object> run(int index) throws Exception;
+    }
+
+    private List<Map<String, Object>> runConcurrently(int n, CallableTask task) throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(n);
+        CountDownLatch start = new CountDownLatch(1);
+        try {
+            List<Future<Map<String, Object>>> futures = new ArrayList<>();
+            for (int i = 0; i < n; i++) {
+                final int idx = i;
+                futures.add(pool.submit(() -> {
+                    start.await();
+                    return task.run(idx);
+                }));
+            }
+            start.countDown();
+            List<Map<String, Object>> results = new ArrayList<>();
+            for (Future<Map<String, Object>> f : futures) {
+                results.add(f.get(30, TimeUnit.SECONDS));
+            }
+            return results;
+        } finally {
+            pool.shutdownNow();
+        }
     }
 
     @SuppressWarnings("unchecked")
@@ -323,5 +382,104 @@ class CrmIsolatedWriteChainTest {
             }
         }
         assertEquals(Boolean.TRUE, json(request("POST", "/api/crm/lead/delete?id=" + leadId, null)).get("success"));
+    }
+
+    @Test
+    void auth_health_and_error_handling() throws Exception {
+        // /health 免鉴权，返回应用 + 数据库状态
+        HttpResponse<String> health = rawRequest("GET", "/health", null, null);
+        assertEquals(200, health.statusCode(), health.body());
+        Map<String, Object> healthBody = MAPPER.readValue(health.body(), Map.class);
+        assertEquals("UP", healthBody.get("status"));
+        assertEquals("UP", healthBody.get("db"));
+
+        // 未带 token -> HTTP 401 + Result 信封
+        HttpResponse<String> unauth = rawRequest("GET", "/api/crm/customer/list", null, null);
+        assertEquals(401, unauth.statusCode(), unauth.body());
+        Map<String, Object> unauthBody = MAPPER.readValue(unauth.body(), Map.class);
+        assertEquals(Boolean.FALSE, unauthBody.get("success"));
+        assertEquals(401, asLong(unauthBody.get("code")));
+
+        // 伪造 token -> 401
+        assertEquals(401, rawRequest("GET", "/api/crm/customer/list", null,
+                Map.of("Authorization", "Bearer forged-token")).statusCode());
+
+        // 密码错误 -> 业务失败（单独 IP，避免影响其它用例）
+        Map<String, Object> wrong = MAPPER.readValue(rawRequest("POST", "/api/auth/login",
+                "{\"username\":\"admin\",\"password\":\"wrong\"}", Map.of("X-Forwarded-For", "10.9.9.8")).body(), Map.class);
+        assertEquals(Boolean.FALSE, wrong.get("success"));
+        assertEquals(401, asLong(wrong.get("code")));
+
+        // 同 IP 连续 5 次失败后，即使密码正确也被限流拒绝
+        for (int i = 0; i < 5; i++) {
+            rawRequest("POST", "/api/auth/login", "{\"username\":\"admin\",\"password\":\"wrong\"}",
+                    Map.of("X-Forwarded-For", "10.9.9.9"));
+        }
+        Map<String, Object> blocked = MAPPER.readValue(rawRequest("POST", "/api/auth/login",
+                "{\"username\":\"admin\",\"password\":\"test-pass\"}", Map.of("X-Forwarded-For", "10.9.9.9")).body(), Map.class);
+        assertEquals(Boolean.FALSE, blocked.get("success"));
+        assertEquals(429, asLong(blocked.get("code")));
+
+        // 正常登录签发 token + user；登出后该 token 立即失效
+        Map<String, Object> loginEnv = MAPPER.readValue(rawRequest("POST", "/api/auth/login",
+                "{\"username\":\"admin\",\"password\":\"test-pass\"}", Map.of("X-Forwarded-For", "10.9.9.10")).body(), Map.class);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> loginData = (Map<String, Object>) loginEnv.get("data");
+        assertNotNull(loginData.get("token"));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> loginUser = (Map<String, Object>) loginData.get("user");
+        assertEquals("admin", loginUser.get("username"));
+        String tempToken = (String) loginData.get("token");
+        assertEquals(200, rawRequest("POST", "/api/auth/logout", null,
+                Map.of("Authorization", "Bearer " + tempToken)).statusCode());
+        assertEquals(401, rawRequest("GET", "/api/crm/customer/list", null,
+                Map.of("Authorization", "Bearer " + tempToken)).statusCode());
+
+        // 已鉴权但接口不存在 -> HTTP 404 信封
+        HttpResponse<String> notFound = rawRequest("GET", "/api/crm/not-exists-endpoint", null,
+                Map.of("Authorization", "Bearer " + token));
+        assertEquals(404, notFound.statusCode(), notFound.body());
+    }
+
+    @Test
+    void concurrent_lead_convert_and_payment_confirm_are_safe() throws Exception {
+        Map<String, Object> lead = data(json(request("POST", "/api/crm/lead/add",
+                "{\"name\":\"并发线索\",\"company\":\"并发转化公司\"}")));
+        long leadId = asLong(lead.get("id"));
+        List<Map<String, Object>> convertResults = runConcurrently(8, i ->
+                json(request("POST", "/api/crm/lead/convert?id=" + leadId, null)));
+        assertEquals(1, convertResults.stream().filter(r -> Boolean.TRUE.equals(r.get("success"))).count(),
+                "并发转化线索只能成功一次");
+        long createdCustomerId;
+        try (Connection c = DriverManager.getConnection(H2_URL, "sa", "");
+             Statement st = c.createStatement();
+             ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM z_crm_customer WHERE name='并发转化公司'")) {
+            assertTrue(rs.next());
+            assertEquals(1, rs.getInt(1), "并发转化只能创建一个客户");
+            try (ResultSet rs2 = st.executeQuery("SELECT converted_customer_id FROM z_crm_lead WHERE id=" + leadId)) {
+                assertTrue(rs2.next());
+                createdCustomerId = rs2.getLong(1);
+            }
+        }
+
+        Map<String, Object> contract = data(json(request("POST", "/api/crm/contract/add",
+                "{\"title\":\"并发确认合同\",\"customerId\":" + createdCustomerId + ",\"amount\":100}")));
+        long contractId = asLong(contract.get("id"));
+        Map<String, Object> payment = data(json(request("POST", "/api/crm/payment/add",
+                "{\"contractId\":" + contractId + ",\"amount\":100}")));
+        long paymentId = asLong(payment.get("id"));
+        List<Map<String, Object>> confirmResults = runConcurrently(8, i ->
+                json(request("POST", "/api/crm/payment/confirm?id=" + paymentId, null)));
+        assertEquals(1, confirmResults.stream().filter(r -> Boolean.TRUE.equals(r.get("success"))).count(),
+                "并发确认回款只能成功一次");
+
+        // 清理数据，保持隔离库干净（已转化线索不能走删除接口，直接 SQL 清掉）
+        assertEquals(Boolean.TRUE, json(request("POST", "/api/crm/payment/delete?id=" + paymentId, null)).get("success"));
+        assertEquals(Boolean.TRUE, json(request("POST", "/api/crm/contract/delete?id=" + contractId, null)).get("success"));
+        assertEquals(Boolean.TRUE, json(request("POST", "/api/crm/customer/delete?id=" + createdCustomerId, null)).get("success"));
+        try (Connection c = DriverManager.getConnection(H2_URL, "sa", "");
+             Statement st = c.createStatement()) {
+            st.executeUpdate("DELETE FROM z_crm_lead WHERE id=" + leadId);
+        }
     }
 }

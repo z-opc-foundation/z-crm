@@ -1,6 +1,7 @@
 package com.zifang.z.crm.core.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.zifang.z.crm.core.common.exception.CrmBusinessException;
 import com.zifang.z.crm.core.domain.entity.CrmContactDO;
 import com.zifang.z.crm.core.domain.entity.CrmCustomerDO;
@@ -137,6 +138,24 @@ public class CrmLeadServiceImpl implements CrmLeadService {
             throw new CrmBusinessException("无效线索不能转化: " + id);
         }
         Date now = new Date();
+        // 先条件更新抢占“已转化”状态（行锁串行化）：并发重复转化只有一个请求能成功建客户
+        int claimed = leadMapper.update(null, new UpdateWrapper<CrmLeadDO>()
+                .eq("id", id)
+                .ne("status", CrmLeadDO.STATUS_CONVERTED)
+                .ne("status", CrmLeadDO.STATUS_INVALID)
+                .set("status", CrmLeadDO.STATUS_CONVERTED)
+                .set("update_time", now));
+        if (claimed == 0) {
+            CrmLeadDO latest = leadMapper.selectOne(new QueryWrapper<CrmLeadDO>().eq("id", id).last("FOR UPDATE"));
+            String status = latest == null ? null : latest.getStatus();
+            if (CrmLeadDO.STATUS_CONVERTED.equals(status)) {
+                throw new CrmBusinessException("线索已转化，不能重复转化: " + id);
+            }
+            if (CrmLeadDO.STATUS_INVALID.equals(status)) {
+                throw new CrmBusinessException("无效线索不能转化: " + id);
+            }
+            throw new CrmBusinessException("线索状态已变化，无法转化: " + id);
+        }
         CrmCustomerDO customer = new CrmCustomerDO();
         customer.setName(StringUtils.hasText(lead.getCompany()) ? lead.getCompany() : lead.getName());
         customer.setStatus(CrmCustomerDO.STATUS_POTENTIAL);
@@ -164,10 +183,13 @@ public class CrmLeadServiceImpl implements CrmLeadService {
             contactMapper.insert(persistedContact);
         }
 
+        leadMapper.update(null, new UpdateWrapper<CrmLeadDO>()
+                .eq("id", id)
+                .set("converted_customer_id", customer.getId())
+                .set("update_time", now));
         lead.setStatus(CrmLeadDO.STATUS_CONVERTED);
         lead.setConvertedCustomerId(customer.getId());
         lead.setUpdateTime(now);
-        leadMapper.updateById(lead);
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("lead", lead);

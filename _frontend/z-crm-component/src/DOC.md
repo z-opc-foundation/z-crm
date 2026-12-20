@@ -57,7 +57,7 @@ configureCrm({ apiBase: '/api' });   // 默认即 '/api'
 ```
 
 请求层走 `@yuku123/z-frontend-common` 的 `createRequest`：自动解包 `{code, data, message}`、
-自动携带 `localStorage.token` 作为 `Authorization: Bearer`，401 时跳登录。
+自动携带 `localStorage.token` 作为 `Authorization: Bearer`，HTTP 401 时清登录态并跳回 `/z-crm/login`（`createRequest` 的 `unauthorizedRedirect` 按 `BASE_URL` 前缀配置）。登录页走真实后端 `POST /api/auth/login`（返回 `{token, user}`），无 mock 登录开关。
 
 宿主只需把 `/api` 反代到 z-crm-admin（默认端口 8084）。
 

@@ -1,6 +1,7 @@
 package com.zifang.z.crm.core.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.zifang.z.crm.core.common.exception.CrmBusinessException;
 import com.zifang.z.crm.core.domain.entity.CrmContractDO;
 import com.zifang.z.crm.core.domain.entity.CrmPaymentDO;
@@ -97,9 +98,13 @@ public class CrmPaymentServiceImpl implements CrmPaymentService {
         paymentMapper.insert(payment);
         // 已回款状态：更新合同为 ACTIVE（若还是草稿）
         if (CrmPaymentDO.STATUS_RECEIVED.equals(payment.getStatus()) && CrmContractDO.STATUS_DRAFT.equals(contract.getStatus())) {
+            contractMapper.update(null, new UpdateWrapper<CrmContractDO>()
+                    .eq("id", contract.getId())
+                    .eq("status", CrmContractDO.STATUS_DRAFT)
+                    .set("status", CrmContractDO.STATUS_ACTIVE)
+                    .set("update_time", now));
             contract.setStatus(CrmContractDO.STATUS_ACTIVE);
             contract.setUpdateTime(now);
-            contractMapper.updateById(contract);
         }
         return payment;
     }
@@ -147,17 +152,29 @@ public class CrmPaymentServiceImpl implements CrmPaymentService {
             throw new CrmBusinessException("回款已确认，不能重复确认: " + id);
         }
         Date now = new Date();
-        payment.setStatus(CrmPaymentDO.STATUS_RECEIVED);
-        if (payment.getPaymentDate() == null) {
-            payment.setPaymentDate(now);
+        Date paymentDate = payment.getPaymentDate() == null ? now : payment.getPaymentDate();
+        // 条件更新：并发重复确认只有一笔成功
+        int updated = paymentMapper.update(null, new UpdateWrapper<CrmPaymentDO>()
+                .eq("id", id)
+                .ne("status", CrmPaymentDO.STATUS_RECEIVED)
+                .set("status", CrmPaymentDO.STATUS_RECEIVED)
+                .set("payment_date", paymentDate)
+                .set("update_time", now));
+        if (updated == 0) {
+            throw new CrmBusinessException("回款已确认，不能重复确认: " + id);
         }
+        payment.setStatus(CrmPaymentDO.STATUS_RECEIVED);
+        payment.setPaymentDate(paymentDate);
         payment.setUpdateTime(now);
-        paymentMapper.updateById(payment);
         CrmContractDO contract = contractMapper.selectById(payment.getContractId());
         if (contract != null && CrmContractDO.STATUS_DRAFT.equals(contract.getStatus())) {
+            contractMapper.update(null, new UpdateWrapper<CrmContractDO>()
+                    .eq("id", contract.getId())
+                    .eq("status", CrmContractDO.STATUS_DRAFT)
+                    .set("status", CrmContractDO.STATUS_ACTIVE)
+                    .set("update_time", now));
             contract.setStatus(CrmContractDO.STATUS_ACTIVE);
             contract.setUpdateTime(now);
-            contractMapper.updateById(contract);
         }
         return payment;
     }

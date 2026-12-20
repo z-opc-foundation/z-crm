@@ -130,3 +130,8 @@ CREATE TABLE IF NOT EXISTS z_crm_ticket (
     create_time DATETIME,
     update_time DATETIME
 );
+
+-- 与 deploy init/schema.sql 对齐的唯一键（并发/唯一性测试依赖）
+ALTER TABLE z_crm_contract ADD CONSTRAINT IF NOT EXISTS uk_contract_no UNIQUE (contract_no);
+ALTER TABLE z_crm_payment ADD CONSTRAINT IF NOT EXISTS uk_payment_no UNIQUE (payment_no);
+ALTER TABLE z_crm_ticket ADD CONSTRAINT IF NOT EXISTS uk_ticket_no UNIQUE (ticket_no);
