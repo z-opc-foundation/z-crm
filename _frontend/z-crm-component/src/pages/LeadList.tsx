@@ -136,7 +136,7 @@ const LeadList: React.FC = () => {
                         <Select key={filterEpoch} allowClear placeholder="来源" style={{ width: 110 }} options={SOURCE_OPTIONS}
                                 onChange={(v) => setFilters((f) => ({ ...f, source: v }))} />
                         <Button icon={<ReloadOutlined />} loading={loading} onClick={load}>刷新</Button>
-                        <Button type="primary" icon={<PlusOutlined />} onClick={handleAdd}>新增线索</Button>
+                        <Button type="primary" icon={<PlusOutlined />} onClick={handleAdd}>新增</Button>
                     </Space>
                 }
             >

@@ -118,7 +118,7 @@ const CustomerList: React.FC = () => {
                             onChange={(v) => setFilters((f) => ({ ...f, level: v }))}
                         />
                         <Button icon={<ReloadOutlined />} loading={loading} onClick={load}>刷新</Button>
-                        <Button type="primary" icon={<PlusOutlined />} onClick={handleAdd}>新增客户</Button>
+                        <Button type="primary" icon={<PlusOutlined />} onClick={handleAdd}>新增</Button>
                     </Space>
                 }
             >

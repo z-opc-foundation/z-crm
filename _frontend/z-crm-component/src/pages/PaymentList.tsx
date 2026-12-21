@@ -147,7 +147,7 @@ const PaymentList: React.FC = () => {
                                 options={Object.entries(STATUS).map(([value, v]) => ({ value, label: v.label }))}
                                 onChange={(v) => setFilters((f) => ({ ...f, status: v }))} />
                         <Button icon={<ReloadOutlined />} loading={loading} onClick={load}>刷新</Button>
-                        <Button type="primary" icon={<PlusOutlined />} onClick={handleAdd}>新增回款</Button>
+                        <Button type="primary" icon={<PlusOutlined />} onClick={handleAdd}>新增</Button>
                     </Space>
                 }
             >

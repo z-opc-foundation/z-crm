@@ -151,7 +151,7 @@ const OpportunityList: React.FC = () => {
                             onChange={(v) => setFilters((f) => ({ ...f, stage: v }))}
                         />
                         <Button icon={<ReloadOutlined />} loading={loading} onClick={load}>刷新</Button>
-                        <Button type="primary" icon={<PlusOutlined />} onClick={handleAdd}>新增商机</Button>
+                        <Button type="primary" icon={<PlusOutlined />} onClick={handleAdd}>新增</Button>
                     </Space>
                 }
             >

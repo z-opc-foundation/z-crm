@@ -124,7 +124,7 @@ const ContactList: React.FC = () => {
                             onSearch={(v) => setFilters((f) => ({ ...f, keyword: v }))}
                         />
                         <Button icon={<ReloadOutlined />} loading={loading} onClick={load}>刷新</Button>
-                        <Button type="primary" icon={<PlusOutlined />} onClick={handleAdd}>新增联系人</Button>
+                        <Button type="primary" icon={<PlusOutlined />} onClick={handleAdd}>新增</Button>
                     </Space>
                 }
             >
