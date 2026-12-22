@@ -133,7 +133,7 @@ const CustomerList: React.FC = () => {
                     scroll={{ x: 'max-content' }}
                     dataSource={rows}
                     loading={loading}
-                    pagination={{ ...DEFAULT_PAGINATION, pageSize: 20 }}
+                    pagination={{ ...DEFAULT_PAGINATION, pageSize: 20, showSizeChanger: true}}
                     locale={{
                         emptyText: hasFilter ? (
                         <EmptyState
